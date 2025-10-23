@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IKIGAI</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background-color: #f3f4f6; min-height: 100vh; }
+        .header { background-color: #fc5b7e; color: white; padding: 1rem; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .header-content { max-width: 896px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; }
+        .header h1 { font-size: 1.5rem; }
+        .header-right { display: flex; align-items: center; gap: 1rem; }
+        .btn { padding: 0.5rem 1rem; border: none; border-radius: 0.5rem; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+        .btn-primary { background-color: white; color: #fc5b7e; }
+        .btn-primary:hover { background-color: #eff6ff; }
+        .btn-secondary { background-color: #fc5b7e; color: white; }
+        .btn-secondary:hover { background-color: #fc5b7e; }
+        .btn:disabled { background-color: #9ca3af; cursor: not-allowed; }
+        .container { max-width: 896px; margin: 0 auto; padding: 1rem; }
+        .welcome-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+        .welcome-box { background: white; border-radius: 0.5rem; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); padding: 2rem; max-width: 28rem; width: 100%; }
+        .welcome-box h1 { font-size: 1.875rem; margin-bottom: 1.5rem; text-align: center; color: #1f2937; }
+        .welcome-box p { color: #4b5563; margin-bottom: 1.5rem; text-align: center; }
+        input[type="text"], textarea { width: 100%; padding: 0.75rem; border: 1px solid #d1d5db; border-radius: 0.5rem; margin-bottom: 1rem; font-family: inherit; }
+        input[type="text"]:focus, textarea:focus { outline: none; border-color: #fc5b7e; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
+        .card { background: white; border-radius: 0.5rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 1rem; transition: box-shadow 0.2s; }
+        .card:hover { box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .card-body { padding: 1.5rem; }
+        .card-title { font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem; color: #1f2937; }
+        .card-content { color: #4b5563; margin-bottom: 1rem; white-space: pre-wrap; }
+        .card-footer { display: flex; justify-content: space-between; align-items: center; padding-top: 1rem; margin-top: 1rem; border-top: 1px solid #e5e7eb; font-size: 0.875rem; color: #6b7280; }
+        .card-actions { display: flex; gap: 0.75rem; }
+        .icon-btn { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.75rem; border-radius: 0.5rem; background: #f3f4f6; border: none; cursor: pointer; transition: background 0.2s; }
+        .icon-btn:hover { background: #e5e7eb; }
+        .icon-btn.active { background: #dbeafe; color: #fc5b7e; }
+        .replies-section { background: #f9fafb; border-top: 1px solid #e5e7eb; padding: 1.5rem; }
+        .reply-item { background: white; border-radius: 0.5rem; padding: 1rem; margin-bottom: 1rem; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+        .reply-meta { display: flex; gap: 0.75rem; font-size: 0.75rem; color: #6b7280; margin-top: 0.5rem; }
+        .file-preview { margin: 1rem 0; padding: 0.75rem; background: #f9fafb; border-radius: 0.5rem; }
+        .file-preview img { max-width: 100%; height: auto; max-height: 16rem; object-fit: cover; border-radius: 0.5rem; }
+        .file-info { display: flex; align-items: center; gap: 0.5rem; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+        .close-btn { background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #6b7280; }
+        .close-btn:hover { color: #1f2937; }
+        .loading, .empty-state { text-align: center; padding: 3rem; color: #6b7280; font-size: 1.125rem; }
+        .file-label { display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; color: #1f2937; margin-bottom: 0.75rem; }
+        .file-label:hover { color: #111827; }
+        .remove-file-btn { color: #fc5b7e; background: none; border: none; cursor: pointer; font-size: 0.875rem; margin-top: 0.5rem; }
+        .remove-file-btn:hover { color: #fc5b7e; }
+    </style>
+</head>
+<body>
+    <div id="app"></div>
+    <script>
+        var savedNickname = localStorage.getItem('forum_nickname');
+        var state = {};
+        state.nickname = savedNickname ? savedNickname : '';
+        state.isNicknameSet = savedNickname ? true : false;
+        state.threads = [];
+        state.showNewThread = false;
+        state.expandedThread = null;
+        state.loading = true;
+        var threadFileData = null;
+        var replyFileData = {};
+
+        function escapeHtml(text) {
+            var div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function renderFile(file, isSmall) {
+            if (file.type.indexOf('image/') === 0) {
+                var style = isSmall ? 'max-height: 12rem;' : '';
+                return '<div class="file-preview"><img src="' + file.data + '" alt="' + escapeHtml(file.name) + '" style="' + style + '"></div>';
+            } else {
+                return '<div class="file-preview"><div class="file-info"><span>📄</span><span style="font-size: 0.875rem;">' + escapeHtml(file.name) + '</span></div></div>';
+            }
+        }
+
+        function saveThreads() {
+            localStorage.setItem('forum_threads', JSON.stringify(state.threads));
+        }
+
+        function loadThreadsFromStorage() {
+            var stored = localStorage.getItem('forum_threads');
+            if (stored) {
+                state.threads = JSON.parse(stored);
+                state.threads.sort(function(a, b) { return b.timestamp - a.timestamp; });
+            }
+            state.loading = false;
+            render();
+        }
+
+        function render() {
+            var app = document.getElementById('app');
+            if (!state.isNicknameSet) {
+                app.innerHTML = '<div class="welcome-screen"><div class="welcome-box"><h1>Welcome to the Forum</h1><p>Choose a nickname to get started</p><input type="text" id="nickname-input" placeholder="Enter nickname" value="' + state.nickname + '"><button class="btn btn-secondary" style="width: 100%;" onclick="setNickname()">Continue</button></div></div>';
+                return;
+            }
+            var html = '<div class="header"><div class="header-content"><h1>SOUVLAKIMUNCHER</h1><div class="header-right"><span style="font-size: 0.875rem;">Logged in as: <strong>' + state.nickname + '</strong></span><button class="btn btn-primary" onclick="changeNickname()" style="margin-right: 0.5rem;">Change Name</button><button class="btn btn-primary" onclick="toggleNewThread()">+ New Thread</button></div></div></div><div class="container">';
+            if (state.showNewThread) {
+                html += '<div class="card"><div class="card-body"><div class="modal-header"><h2 class="card-title">Create New Thread</h2><button class="close-btn" onclick="toggleNewThread()">×</button></div><input type="text" id="thread-title" placeholder="Thread title"><textarea id="thread-content" placeholder="Thread content" rows="6"></textarea><label class="file-label"><span>📎 Attach file (optional)</span><input type="file" id="thread-file" accept="image/*,application/pdf,.txt,.doc,.docx" style="display: none;" onchange="handleThreadFile(this)"></label><div id="thread-file-preview"></div><button class="btn btn-secondary" style="width: 100%;" onclick="createThread()">Post Thread</button></div></div>';
+            }
+            if (state.loading) {
+                html += '<div class="loading">Loading threads...</div>';
+            } else if (state.threads.length === 0) {
+                html += '<div class="empty-state">No threads yet. Be the first to post!</div>';
+            } else {
+                for (var i = 0; i < state.threads.length; i++) {
+                    var thread = state.threads[i];
+                    var replyCount = thread.replies ? thread.replies.length : 0;
+                    var isLiked = false;
+                    for (var k = 0; k < thread.likedBy.length; k++) {
+                        if (thread.likedBy[k] === state.nickname) {
+                            isLiked = true;
+                            break;
+                        }
+                    }
+                    html += '<div class="card"><div class="card-body">';
+                    if (thread.author === state.nickname) {
+                        html += '<div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 0.5rem;"><h3 class="card-title" style="margin-bottom: 0;">' + escapeHtml(thread.title) + '</h3><button class="remove-file-btn" onclick="deleteThread(\'' + thread.id + '\')" style="margin-top: 0;">🗑️ Delete</button></div>';
+                    } else {
+                        html += '<h3 class="card-title">' + escapeHtml(thread.title) + '</h3>';
+                    }
+                    html += '<p class="card-content">' + escapeHtml(thread.content) + '</p>';
+                    if (thread.file) html += renderFile(thread.file);
+                    html += '<div class="card-footer"><div><strong>' + escapeHtml(thread.author) + '</strong><span style="margin-left: 1rem;">' + new Date(thread.timestamp).toLocaleString() + '</span></div><div class="card-actions"><button class="icon-btn" onclick="toggleThread(\'' + thread.id + '\')">💬 ' + replyCount + '</button><button class="icon-btn ' + (isLiked ? 'active' : '') + '" onclick="likeThread(\'' + thread.id + '\')">👍 ' + thread.likes + '</button></div></div></div>';
+                    if (state.expandedThread === thread.id) {
+                        html += '<div class="replies-section"><h4 style="font-weight: 700; margin-bottom: 1rem; color: #1f2937;">Replies (' + replyCount + ')</h4>';
+                        if (thread.replies && thread.replies.length > 0) {
+                            for (var j = 0; j < thread.replies.length; j++) {
+                                var reply = thread.replies[j];
+                                html += '<div class="reply-item">';
+                                if (reply.author === state.nickname) {
+                                    html += '<div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 0.5rem;"><p style="color: #1f2937; white-space: pre-wrap; flex: 1; margin: 0;">' + escapeHtml(reply.content) + '</p><button class="remove-file-btn" onclick="deleteReply(\'' + thread.id + '\', \'' + reply.id + '\')" style="margin-top: 0; margin-left: 1rem;">🗑️</button></div>';
+                                } else {
+                                    html += '<p style="color: #1f2937; margin-bottom: 0.5rem; white-space: pre-wrap;">' + escapeHtml(reply.content) + '</p>';
+                                }
+                                if (reply.file) html += renderFile(reply.file, true);
+                                html += '<div class="reply-meta"><strong>' + escapeHtml(reply.author) + '</strong><span>' + new Date(reply.timestamp).toLocaleString() + '</span></div></div>';
+                            }
+                        }
+                        html += '<div class="reply-item"><textarea id="reply-content-' + thread.id + '" placeholder="Write a reply..." rows="4"></textarea><label class="file-label"><span>📎 Attach file (optional)</span><input type="file" id="reply-file-' + thread.id + '" accept="image/*,application/pdf,.txt,.doc,.docx" style="display: none;" onchange="handleReplyFile(\'' + thread.id + '\', this)"></label><div id="reply-file-preview-' + thread.id + '"></div><button class="btn btn-secondary" onclick="addReply(\'' + thread.id + '\')">✉️ Post Reply</button></div></div>';
+                    }
+                    html += '</div>';
+                }
+            }
+            html += '</div>';
+            app.innerHTML = html;
+        }
+
+        function handleThreadFile(input) {
+            var file = input.files[0];
+            if (!file) return;
+            var reader = new FileReader();
+            reader.onload = function(e) {
+                threadFileData = { name: file.name, type: file.type, data: e.target.result };
+                var preview = document.getElementById('thread-file-preview');
+                var previewHTML = file.type.indexOf('image/') === 0 ? '<img src="' + e.target.result + '" alt="Preview" style="max-height: 12rem;">' : '<div class="file-info"><span>📄</span><span style="font-size: 0.875rem;">' + escapeHtml(file.name) + '</span></div>';
+                preview.innerHTML = '<div class="file-preview">' + previewHTML + '<button class="remove-file-btn" onclick="removeThreadFile()">Remove file</button></div>';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function removeThreadFile() {
+            threadFileData = null;
+            document.getElementById('thread-file').value = '';
+            document.getElementById('thread-file-preview').innerHTML = '';
+        }
+
+        function handleReplyFile(threadId, input) {
+            var file = input.files[0];
+            if (!file) return;
+            var reader = new FileReader();
+            reader.onload = function(e) {
+                replyFileData[threadId] = { name: file.name, type: file.type, data: e.target.result };
+                var preview = document.getElementById('reply-file-preview-' + threadId);
+                var previewHTML = file.type.indexOf('image/') === 0 ? '<img src="' + e.target.result + '" alt="Preview" style="max-height: 8rem;">' : '<div class="file-info"><span>📄</span><span style="font-size: 0.75rem;">' + escapeHtml(file.name) + '</span></div>';
+                preview.innerHTML = '<div class="file-preview">' + previewHTML + '<button class="remove-file-btn" onclick="removeReplyFile(\'' + threadId + '\')">Remove file</button></div>';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function removeReplyFile(threadId) {
+            delete replyFileData[threadId];
+            document.getElementById('reply-file-' + threadId).value = '';
+            document.getElementById('reply-file-preview-' + threadId).innerHTML = '';
+        }
+
+        function setNickname() {
+            var input = document.getElementById('nickname-input');
+            var nickname = input.value.trim();
+            if (nickname) {
+                localStorage.setItem('forum_nickname', nickname);
+                state.nickname = nickname;
+                state.isNicknameSet = true;
+                render();
+                loadThreadsFromStorage();
+            }
+        }
+
+        function changeNickname() {
+            var newNickname = prompt('Enter new nickname:', state.nickname);
+            if (newNickname && newNickname.trim()) {
+                var oldNickname = state.nickname;
+                state.nickname = newNickname.trim();
+                localStorage.setItem('forum_nickname', state.nickname);
+                
+                for (var i = 0; i < state.threads.length; i++) {
+                    if (state.threads[i].author === oldNickname) {
+                        state.threads[i].author = state.nickname;
+                    }
+                    if (state.threads[i].replies) {
+                        for (var j = 0; j < state.threads[i].replies.length; j++) {
+                            if (state.threads[i].replies[j].author === oldNickname) {
+                                state.threads[i].replies[j].author = state.nickname;
+                            }
+                        }
+                    }
+                    for (var k = 0; k < state.threads[i].likedBy.length; k++) {
+                        if (state.threads[i].likedBy[k] === oldNickname) {
+                            state.threads[i].likedBy[k] = state.nickname;
+                        }
+                    }
+                }
+                saveThreads();
+                render();
+            }
+        }
+
+        function toggleNewThread() {
+            state.showNewThread = !state.showNewThread;
+            render();
+        }
+
+        function toggleThread(threadId) {
+            state.expandedThread = state.expandedThread === threadId ? null : threadId;
+            render();
+        }
+
+        function createThread() {
+            var title = document.getElementById('thread-title').value.trim();
+            var content = document.getElementById('thread-content').value.trim();
+            if (!title || !content) return;
+            var threadId = 'thread_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+            var newThread = { id: threadId, title: title, content: content, author: state.nickname, timestamp: Date.now(), likes: 0, likedBy: [], file: threadFileData, replies: [] };
+            state.threads.unshift(newThread);
+            saveThreads();
+            state.showNewThread = false;
+            threadFileData = null;
+            render();
+        }
+
+        function likeThread(threadId) {
+            for (var i = 0; i < state.threads.length; i++) {
+                if (state.threads[i].id === threadId) {
+                    var thread = state.threads[i];
+                    var hasLiked = false;
+                    for (var j = 0; j < thread.likedBy.length; j++) {
+                        if (thread.likedBy[j] === state.nickname) {
+                            hasLiked = true;
+                            break;
+                        }
+                    }
+                    thread.likes = hasLiked ? thread.likes - 1 : thread.likes + 1;
+                    if (hasLiked) {
+                        var newLikedBy = [];
+                        for (var j = 0; j < thread.likedBy.length; j++) {
+                            if (thread.likedBy[j] !== state.nickname) newLikedBy.push(thread.likedBy[j]);
+                        }
+                        thread.likedBy = newLikedBy;
+                    } else {
+                        thread.likedBy.push(state.nickname);
+                    }
+                    saveThreads();
+                    render();
+                    break;
+                }
+            }
+        }
+
+        function addReply(threadId) {
+            var content = document.getElementById('reply-content-' + threadId).value.trim();
+            if (!content) return;
+            for (var i = 0; i < state.threads.length; i++) {
+                if (state.threads[i].id === threadId) {
+                    var thread = state.threads[i];
+                    var newReply = { id: 'reply_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9), content: content, author: state.nickname, timestamp: Date.now(), file: replyFileData[threadId] || null };
+                    if (!thread.replies) thread.replies = [];
+                    thread.replies.push(newReply);
+                    saveThreads();
+                    delete replyFileData[threadId];
+                    render();
+                    break;
+                }
+            }
+        }
+
+        function deleteThread(threadId) {
+            if (confirm('Are you sure you want to delete this thread?')) {
+                var newThreads = [];
+                for (var i = 0; i < state.threads.length; i++) {
+                    if (state.threads[i].id !== threadId) {
+                        newThreads.push(state.threads[i]);
+                    }
+                }
+                state.threads = newThreads;
+                saveThreads();
+                render();
+            }
+        }
+
+        function deleteReply(threadId, replyId) {
+            if (confirm('Are you sure you want to delete this reply?')) {
+                for (var i = 0; i < state.threads.length; i++) {
+                    if (state.threads[i].id === threadId) {
+                        var thread = state.threads[i];
+                        var newReplies = [];
+                        for (var j = 0; j < thread.replies.length; j++) {
+                            if (thread.replies[j].id !== replyId) {
+                                newReplies.push(thread.replies[j]);
+                            }
+                        }
+                        thread.replies = newReplies;
+                        saveThreads();
+                        render();
+                        break;
+                    }
+                }
+            }
+        }
+
+        render();
+        if (state.isNicknameSet) loadThreadsFromStorage();
+    </script>
+</body>
+</html>
